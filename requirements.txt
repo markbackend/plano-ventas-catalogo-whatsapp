@@ -1,0 +1,9 @@
+fastapi==0.164.0
+uvicorn[standard]==0.54.0
+httpx==0.28.1
+python-dotenv==1.2.4
+python-multipart==0.0.34
+tzdata==2026.6
+
+# Solo para las pruebas
+pytest==9.2.0

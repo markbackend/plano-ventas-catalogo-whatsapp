@@ -1,0 +1,17 @@
+{
+  "nombre": "Uniformes Escuela Modelo",
+  "moneda": "ARS",
+  "bienvenida": "",
+  "envio": {
+    "habilitado": true,
+    "costo": "4.500",
+    "gratis_desde": "80.000",
+    "detalle": "CABA y GBA, llega en 48 a 72 h hábiles."
+  },
+  "retiro": {
+    "habilitado": true,
+    "direccion": "Av. Siempreviva 742, CABA",
+    "horario": "lunes a viernes de 10 a 18"
+  },
+  "atencion_humana": "lunes a viernes de 9 a 18"
+}

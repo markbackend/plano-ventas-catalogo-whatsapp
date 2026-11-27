@@ -1,0 +1,36 @@
+{
+  "nombre": "Bot de ventas por WhatsApp con catálogo, carrito y pedidos",
+  "sirve_para": [
+    "Vender por WhatsApp con listas y botones (Cloud API oficial de Meta): catálogo, búsqueda, carrito, envío o retiro y link de pago",
+    "Tiendas de ropa y uniformes con talles y colores, librerías, accesorios, cosmética: de 10 a unos cientos de productos",
+    "Catálogo que el dueño edita en una planilla de Google Sheets o un CSV, con stock por variante y foto",
+    "Búsqueda tolerante a errores de tipeo ('buso' encuentra 'Buzo')",
+    "Cobro con Mercado Pago Checkout Pro (webhook firmado, monto verificado) o pago manual por transferencia desde el panel",
+    "Stock descontado solo al confirmarse el pago, atómico y sin vender de más",
+    "Aviso al dueño por WhatsApp o webhook (n8n, Make, Slack), pase a una persona y estados del pedido que el cliente consulta",
+    "Panel web con clave para pedidos, stock bajo y atención humana, más API JSON"
+  ],
+  "palabras_clave_workana": [
+    "bot de ventas whatsapp",
+    "catálogo whatsapp",
+    "carrito whatsapp",
+    "pedidos por whatsapp",
+    "tienda whatsapp",
+    "chatbot whatsapp",
+    "whatsapp business api",
+    "ventas instagram whatsapp",
+    "uniformes",
+    "libros",
+    "talles",
+    "stock",
+    "google sheets",
+    "mercado pago",
+    "link de pago",
+    "fastapi",
+    "python"
+  ],
+  "lenguaje": "Python 3.12 + FastAPI + SQLite",
+  "pruebas": "143 pasan, 0 fallan",
+  "horas_adaptar": "6-12",
+  "precio_sugerido_usd": "250-550"
+}

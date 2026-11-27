@@ -1,0 +1,17 @@
+sku,producto,categoria,talle,color,precio,stock,foto,descripcion,activo
+REM-AZ-8,Remera escolar,Remeras,8,Azul,"12.500",6,https://example.com/fotos/remera-escolar.jpg,Algodón peinado con logo bordado,si
+REM-AZ-10,Remera escolar,Remeras,10,Azul,"12.500",8,,,si
+REM-AZ-12,Remera escolar,Remeras,12,Azul,"13.200",2,,,si
+REM-BL-10,Remera escolar,Remeras,10,Blanca,"12.500",5,,,si
+REM-BL-12,Remera escolar,Remeras,12,Blanca,"13.200",0,,,si
+BUZ-AZ-10,Buzo con capucha,Buzos,10,Azul,"28.900",4,https://example.com/fotos/buzo.jpg,Frisa invierno con cierre,si
+BUZ-AZ-12,Buzo con capucha,Buzos,12,Azul,"28.900",3,,,si
+BUZ-AZ-14,Buzo con capucha,Buzos,14,Azul,"31.500",1,,,si
+PAN-GR-10,Pantalón deportivo,Pantalones,10,Gris,"21.000",7,,Rústico con puño,si
+PAN-GR-12,Pantalón deportivo,Pantalones,12,Gris,"21.000",5,,,si
+CHO-AZ-U,Chomba piqué,Remeras,Único,Azul,"16.800",10,,Cuello y puños tejidos,si
+MED-BL-U,Medias (pack x3),Accesorios,Único,Blanca,"6.500,50",20,,,si
+GOR-AZ-U,Gorra con visera,Accesorios,Único,Azul,"9.900",0,,,si
+LIB-MAT-1,Libro Matemática 1,Libros,,,"18.750",12,,Edición 2026 para primer año,si
+LIB-LEN-1,Libro Lengua 1,Libros,,,"17.900",9,,Edición 2026 para primer año,si
+CAM-VIEJA,Campera modelo 2024,Camperas,12,Azul,"45.000",3,,Discontinuada,no

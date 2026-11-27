@@ -1,0 +1,15 @@
+{
+  "estado": "listo",
+  "pruebas": "143 pasan, 0 fallan (27-11-2026; también en instalación limpia en salidas/instalacion-limpia, demo OK en 1,3 s)",
+  "resumen": "Bot de ventas por WhatsApp (Cloud API de Meta) en Python + FastAPI + SQLite: catálogo desde CSV o Google Sheets (variantes de talle/color, precio en formato argentino, stock, foto; errores por fila; la planilla rota no borra nada; el stock se resincroniza por diferencia), búsqueda tolerante a errores de tipeo, listas y botones paginados, carrito con precio y stock actuales, envío o retiro, resumen y link de pago (Mercado Pago Checkout Pro o simulado) que vence; el stock se descuenta solo al confirmarse el pago, dentro de una transacción BEGIN IMMEDIATE (10 pagos simultáneos para 5 unidades: se descuentan 5 y los demás quedan con 'falta stock'); verificación de monto y moneda, webhooks firmados y deduplicados; aviso al dueño por WhatsApp (plantilla fuera de 24 h) o webhook; pase a una persona con pausa del bot; estados nuevo/pagado/enviado/entregado/cancelado que el cliente consulta; acepta pedidos del catálogo nativo de WhatsApp (mensaje order) con precios propios; panel /admin con clave y CSRF y API JSON con Bearer; demo y simulador por consola.",
+  "revision": "Segunda vuelta: 5 bugs arreglados, cada uno con su prueba en tests/test_revision.py: doble toque en 'Confirmar y pagar' respondía 'carrito vacío' (ahora reenvía el link); más de 10 variantes perdían las últimas (ahora 'Ver más'); más de 10 categorías se cortaban sin aviso; una categoría con '|' rompía los ids de las opciones; con WhatsApp real y PAGOS_MODO=simulado cualquiera con el link podía aprobar un pago falso (ahora pide la clave del panel). Además: 'buso' no encontraba 'Buzo' (búsqueda pasada a distancia de edición). Servidor real (uvicorn) con 4 pedidos por HTTP: OK. revisar_entrega.py: sin observaciones.",
+  "pendiente": [
+    "No se probó contra las APIs reales de Meta ni de Mercado Pago (no hay cuentas): solo con clientes falsos y httpx.MockTransport con el formato de la documentación oficial. Primera vez con un cliente: número de prueba de Meta, credenciales de prueba de Mercado Pago y una compra completa.",
+    "La exportación CSV de Google Sheets (/export?format=csv) no está documentada oficialmente; si deja de andar, usar la Sheets API con cuenta de servicio (plano-google-calendar-sheets).",
+    "Mensaje order del catálogo nativo probado solo con el ejemplo de la doc de Meta, no con un catálogo real de Commerce Manager.",
+    "Integración con plano-mercadopago-pagos explicada en el README, no implementada (2-4 h si un cliente la pide).",
+    "Usuarios de WhatsApp sin teléfono (solo from_user_id) se ignoran.",
+    "El stock no se reserva al armar el carrito: puede haber pedidos pagados con 'falta stock' que el dueño resuelve (avisado).",
+    "Una sola instancia (SQLite). Procfile no probado en un PaaS. Fotos del catálogo de ejemplo apuntan a example.com."
+  ]
+}

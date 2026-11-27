@@ -130,6 +130,9 @@ def leer_csv(texto: str) -> Lectura:
         if not sku or not nombre:
             lectura.errores.append(f"Fila {numero}: falta sku o producto")
             continue
+        if not id_producto(nombre):
+            lectura.errores.append(f"Fila {numero} ({sku}): el producto {nombre!r} tiene que tener letras o números")
+            continue
         if not re.fullmatch(r"[A-Za-z0-9._\-/]+", sku):
             lectura.errores.append(f"Fila {numero}: el sku {sku!r} tiene caracteres no permitidos (usar letras, "
                                    "números, guiones)")

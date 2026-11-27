@@ -24,7 +24,7 @@ from .almacen import ESTADOS
 from .firma_mp import FirmaInvalida, validar_firma
 from .pagos import ErrorPagos, PagosSimulados
 from .servicios import Servicios, armar
-from .tienda import ESTADOS_TEXTO, ErrorTienda
+from .tienda import ErrorTienda, texto_estado
 from .tiempo import a_texto
 from .whatsapp import Entrante, ErrorWhatsApp, Texto, cuerpo_de, firma_valida, leer_mensajes, resumen
 
@@ -253,9 +253,11 @@ def crear_app(s: Servicios | None = None, tareas_de_fondo: bool = True) -> FastA
 
     # ------------------------------------------------------------------ API JSON del panel
     @app.get("/admin/api/pedidos", dependencies=[Depends(admin_api)])
-    def api_pedidos(estado: Literal["nuevo", "pagado", "enviado", "entregado", "cancelado"] | None = None,
-                    antes_de: int | None = Query(None, ge=1), limite: int = Query(50, ge=1, le=200)):
-        pedidos = s.almacen.listar_pedidos(estado, limite, antes_de)
+    def api_pedidos(estado: Literal["", "nuevo", "pagado", "enviado", "entregado", "cancelado"] = "",
+                    antes_de: str = Query("", pattern=r"^\d{0,12}$", description="id del último pedido de la página"),
+                    limite: int = Query(50, ge=1, le=200)):
+        # `estado=` y `antes_de=` vacíos (como los arma un formulario o n8n) significan "sin filtro".
+        pedidos = s.almacen.listar_pedidos(estado or None, limite, int(antes_de) if antes_de else None)
         return {"pedidos": [_pedido_publico(p) for p in pedidos],
                 "siguiente": pedidos[-1]["id"] if len(pedidos) == limite else None}
 
@@ -339,7 +341,7 @@ def crear_app(s: Servicios | None = None, tareas_de_fondo: bool = True) -> FastA
         entrega = (f"Envío a {_e(p['direccion'])} ({_e(s.negocio.precio(p['envio_centavos']))})"
                    if p["entrega"] == "envio" else "Retiro en el local")
         cuerpo = (_menu_admin() + (f"<p class='aviso'>{_e(aviso)}</p>" if aviso else "") + alertas
-                  + f"<p><b>{_e(ESTADOS_TEXTO[p['estado']])}</b> · creado {_e(s.tienda.fecha(p['creado']))}"
+                  + f"<p><b>{_e(texto_estado(p))}</b> · creado {_e(s.tienda.fecha(p['creado']))}"
                     f"{' · pagado ' + _e(s.tienda.fecha(p['pagado_en'])) if p['pagado_en'] else ''}</p>"
                   + f"<p>Cliente: {_e(p['nombre_cliente'] or '-')} · <a href='https://wa.me/{_e(p['telefono'])}'>"
                     f"+{_e(p['telefono'])}</a></p><p>{entrega}</p>"

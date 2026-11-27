@@ -11,7 +11,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import catalogo as cat
-from .almacen import Almacen
+from .almacen import DETALLE_VENCIDO, Almacen
 from .avisos import Avisos
 from .negocio import Negocio
 from .pagos import ErrorPagos, nueva_referencia
@@ -22,12 +22,21 @@ log = logging.getLogger("ventas.tienda")
 ESTADOS_TEXTO = {"nuevo": "Esperando el pago", "pagado": "Pagado, lo estamos preparando", "enviado": "Enviado",
                  "entregado": "Entregado", "cancelado": "Cancelado"}
 # Cambios de estado permitidos desde el panel.
+PAGO_REVERTIDO = {"refunded": "se devolvió el dinero", "charged_back": "contracargo de la tarjeta",
+                  "in_mediation": "el comprador abrió una disputa"}
 TRANSICIONES = {"pagado": ("nuevo",), "enviado": ("pagado",), "entregado": ("pagado", "enviado"),
                 "cancelado": ("nuevo", "pagado")}
 
 
 class ErrorTienda(Exception):
     """Algo que se le puede explicar al cliente o al dueño tal cual (sin detalles internos)."""
+
+
+def texto_estado(p: dict) -> str:
+    """Estado para el cliente. Un pedido de retiro en estado 'enviado' está listo para retirar, no enviado."""
+    if p["estado"] == "enviado" and p.get("entrega") == "retiro":
+        return "Listo para retirar"
+    return ESTADOS_TEXTO[p["estado"]]
 
 
 def nombre_variante(v: dict) -> str:
@@ -181,7 +190,7 @@ class Tienda:
     def texto_pedido(self, p: dict, con_estado: bool = True) -> str:
         lineas = [f"Pedido #{p['id']}"]
         if con_estado:
-            lineas[0] += f" - {ESTADOS_TEXTO[p['estado']]}"
+            lineas[0] += f" - {texto_estado(p)}"
         for i in p["items"]:
             lineas.append(f"- {i['cantidad']} x {i['descripcion']}: "
                           f"{self.negocio.precio(i['cantidad'] * i['precio_unitario_centavos'])}")
@@ -213,6 +222,16 @@ class Tienda:
                                        f"intentar de nuevo con el mismo link:\n{pedido['link_pago']}",
                                        (str(pedido["id"]), "pago rechazado"))
             return "rechazado"
+        if pago.estado in PAGO_REVERTIDO:
+            # Un pago que ya estaba aprobado y después se devolvió, se contracargó o entró en disputa: el pedido
+            # sigue como está (el dueño decide), pero queda marcado y se le avisa una sola vez.
+            if pedido["pago_id"] == pago.id and pedido["estado"] in ("pagado", "enviado", "entregado"):
+                nota = (f"El pago {pago.id} figura '{pago.estado}' ({PAGO_REVERTIDO[pago.estado]}) en Mercado Pago: "
+                        "revisar antes de despachar")
+                if self.almacen.marcar_revisar(pedido["id"], nota, a_texto(ahora)):
+                    self.avisos.al_dueno("revisar_pago", f"Revisar el pedido #{pedido['id']}: {nota}", ahora,
+                                         self.almacen.pedido(pedido["id"]))
+            return "revertido"
         if pago.estado != "approved":
             return "pendiente"  # pending / in_process: se espera el próximo aviso
         resultado, pedido = self.almacen.confirmar_pago(pago.referencia, pago.id, pago.monto_centavos, pago.moneda,
@@ -274,13 +293,13 @@ class Tienda:
                 f" en {self.negocio.retiro_direccion}" if self.negocio.retiro_direccion else "") + (
                 f" ({self.negocio.retiro_horario})" if self.negocio.retiro_horario else "") + "."
         return self.avisos.al_cliente(pedido["telefono"], textos[nuevo].format(id=pedido_id),
-                                      (str(pedido_id), ESTADOS_TEXTO[nuevo]))
+                                      (str(pedido_id), texto_estado(pedido)))
 
     def cancelar_vencidos(self, ahora: datetime) -> int:
         """Pedidos sin pagar cuyo link venció: se cancelan (no tenían stock descontado)."""
         cancelados = 0
         for pedido_id in self.almacen.pedidos_vencidos(a_texto(ahora)):
-            if self.almacen.cambiar_estado(pedido_id, "cancelado", ("nuevo",), a_texto(ahora), "venció el link de pago"):
+            if self.almacen.cambiar_estado(pedido_id, "cancelado", ("nuevo",), a_texto(ahora), DETALLE_VENCIDO):
                 cancelados += 1
         return cancelados
 

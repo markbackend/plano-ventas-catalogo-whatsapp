@@ -6,6 +6,7 @@ recibir los avisos también por un webhook (n8n, Make, Zapier, Slack) y siempre 
 """
 
 import logging
+from collections import deque
 from datetime import datetime
 
 import httpx
@@ -23,7 +24,8 @@ class Avisos:
         self.dueno_telefono, self.webhook_url = dueno_telefono, webhook_url
         self.plantilla_dueno, self.plantilla_estado, self.idioma = plantilla_dueno, plantilla_estado, idioma
         self._http = http
-        self.enviados_webhook: list[dict] = []  # para la demo y las pruebas
+        # Los últimos avisos por webhook, para la demo y las pruebas (con tope: el servidor queda prendido meses).
+        self.enviados_webhook: deque[dict] = deque(maxlen=100)
 
     @property
     def http(self) -> httpx.Client:

@@ -46,8 +46,11 @@ Pedidos reales de Workana que cubre:
   5. Si dos clientes pagan la última unidad, el pago no se pierde: el segundo pedido queda pagado con la marca
   **"falta stock"** y se avisa al dueño.
 - **Pagos seguros**: el pago se confirma consultando la API (nunca por la URL de vuelta). Se verifica que **monto y
-  moneda** coincidan; un pago repetido no descuenta dos veces; un pago que llega para un pedido cancelado o ya pagado
-  queda **"para revisar"** y se avisa.
+  moneda** coincidan; un pago repetido no descuenta dos veces; un pago que llega para un pedido que canceló el dueño o
+  que ya estaba pagado queda **"para revisar"** y se avisa. Un pago en efectivo (Rapipago, Pago Fácil) que se acredita
+  después de que el pedido se canceló por vencimiento **se acepta** (el cliente pagó a tiempo). Si un pago aprobado
+  después se devuelve, tiene contracargo o entra en disputa, el pedido queda "para revisar" y se avisa al dueño
+  antes de que despache.
 - **Aviso al dueño** por WhatsApp (con plantilla si pasaron 24 h) y/o por un webhook (n8n, Make, Zapier, Slack).
 - **Pase a una persona**: el cliente escribe "persona" o "asesor" (o lo elige del menú); el bot avisa al dueño y se
   queda en silencio con ese cliente 12 h o hasta que el dueño lo "devuelva al bot" desde el panel.
@@ -140,7 +143,9 @@ REM-AZ-12,Remera escolar,Remeras,12,Azul,"13.200",2,,,si
 - Las filas con el mismo `producto` forman un producto con varias variantes. La foto y la descripción se toman de la
   primera fila que las tenga.
 - **Google Sheets**: compartir la planilla como "cualquiera con el enlace puede ver" y poner el link en
-  `CATALOGO_ORIGEN` (sirve el link de edición, con `#gid=` si es otra pestaña). Se descarga como CSV.
+  `CATALOGO_ORIGEN` (sirve el link de edición, con `#gid=` si es otra pestaña). Se descarga como CSV. También sirve
+  el link de "Archivo > Compartir > Publicar en la web" en formato CSV (`.../pub?output=csv`), que sí está
+  documentado por Google.
 - **Stock y planilla**: al resincronizar se aplica la **diferencia** con lo que decía la planilla la vez anterior.
   Si la planilla decía 10 y el bot vendió 3, el stock queda en 7 aunque la planilla siga diciendo 10; si el dueño la
   sube a 15, queda en 12. Así las ventas no se pierden al resincronizar.
@@ -184,15 +189,17 @@ solo WhatsApp alcanza con el modo `mercadopago` de este plano.
 
 1. En developers.facebook.com: app de tipo "Empresa" con el producto WhatsApp. Al principio sirve el número de
    prueba de Meta (solo manda a los destinatarios que se agregan y verifican en esa pantalla).
-2. Token permanente: usuario del sistema en la configuración del negocio con permisos `whatsapp_business_messaging` y
-   `whatsapp_business_management` (el token de la pantalla "API Setup" vence en horas).
+2. Token permanente: usuario del sistema en la configuración del negocio con permisos `whatsapp_business_messaging`,
+   `whatsapp_business_management` y `business_management`, **asignado a la cuenta de WhatsApp (WABA)** (si no, Meta
+   responde error 200). El token de la pantalla "API Setup" vence en horas.
 3. Webhook: URL `https://<dominio>/webhook`, token de verificación = `WHATSAPP_VERIFY_TOKEN`, suscribirse a
    `messages`.
 4. Plantillas (opcionales, categoría Utility): `PLANTILLA_ESTADO_PEDIDO` con 2 variables (número y estado, ej. "Tu
    pedido #{{1}} cambió de estado: {{2}}. Gracias por tu compra.") y `PLANTILLA_AVISO_DUENO` con 1 variable. Se usan
    solo si pasaron más de 24 h desde el último mensaje de esa persona (error 131047).
-5. Costos: Meta cobra por mensaje. Desde el 1-oct-2026 también los mensajes de servicio (con una franja gratis por
-   mes). Un bot de ventas manda varias listas por compra: hay que decírselo al cliente.
+5. Costos: Meta cobra por mensaje. Desde el 1-oct-2026 también los mensajes de servicio (1.000 gratis por número por
+   mes; sin medio de pago cargado, Meta deja de entregarlos). Un bot de ventas manda varias listas por compra: hay que
+   decírselo al cliente.
 
 ## Endpoints
 
@@ -220,7 +227,7 @@ pueda usarla con la clave guardada en el navegador).
 .venv/Scripts/python.exe -m pytest
 ```
 
-143 pruebas, sin internet (base SQLite temporal, reloj inyectado, WhatsApp falso que valida los límites de Meta en
+153 pruebas, sin internet (base SQLite temporal, reloj inyectado, WhatsApp falso que valida los límites de Meta en
 cada mensaje, Mercado Pago y Google Sheets con `httpx.MockTransport`):
 
 - `test_catalogo.py`: precios en formato argentino, CSV con sinónimos, `;`, cp1252 y BOM, errores por fila, Google
@@ -237,6 +244,8 @@ cada mensaje, Mercado Pago y Google Sheets con `httpx.MockTransport`):
 - `test_whatsapp.py`: el ejemplo oficial del mensaje `order`, límites de listas y botones, 429 con `Retry-After`,
   131047.
 - `test_revision.py`: los bugs de la segunda vuelta.
+- `test_revision3.py`: los de la revisión externa (reembolso/contracargo/disputa, pago acreditado después del
+  vencimiento, "listo para retirar", producto sin nombre válido, filtros vacíos de la API, memoria de los avisos).
 
 ## Desplegar
 
@@ -268,7 +277,7 @@ ventas/
 catalogo.csv      catálogo de ejemplo (uniformes escolares y libros)
 negocio.json      datos del negocio de ejemplo
 demo.py           demo de punta a punta
-tests/            143 pruebas
+tests/            153 pruebas
 ```
 
 ## CÓMO ADAPTARLO A UN CLIENTE
@@ -314,7 +323,13 @@ tests/            143 pruebas
   está en `plano-google-calendar-sheets`.
 - El mensaje `order` del catálogo nativo se probó con el ejemplo de la documentación de Meta, no con un catálogo real
   de Commerce Manager. Requiere que el SKU sea igual al "content ID" del producto en Meta.
-- Usuarios de WhatsApp que llegan solo con nombre de usuario (sin teléfono) se ignoran y quedan en el log.
+- Usuarios de WhatsApp que llegan solo con nombre de usuario (sin teléfono) se ignoran y quedan en el log. Desde
+  abril de 2026 Meta manda `from_user_id` (BSUID) y `from` puede faltar si no hubo charla en los últimos 30 días;
+  desde julio de 2026 se les puede responder por BSUID. Si el cliente tiene muchos de esos contactos, implementarlo
+  (2-3 h, ver la doc "business-scoped user IDs").
+- Reembolsos y contracargos: el bot los detecta cuando Mercado Pago avisa un cambio del pago (tema "Pagos"). Mercado
+  Pago también tiene temas aparte para contracargos y reclamos que este plano no escucha: el dueño igual tiene que
+  mirar su cuenta. No se probó con un reembolso real.
 - Una sola instancia (SQLite). El stock no se reserva al armar el carrito (a pedido del negocio típico: se descuenta
   al pagar); por eso puede haber pedidos pagados con "falta stock" que el dueño resuelve.
 - Probado en Windows 11 con Python 3.12; el `Procfile` es para Linux y no se probó en un PaaS.

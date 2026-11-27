@@ -129,6 +129,7 @@ CREATE TABLE IF NOT EXISTS sincronizaciones (
 """
 
 ESTADOS = ("nuevo", "pagado", "enviado", "entregado", "cancelado")
+DETALLE_VENCIDO = "venció el link de pago"  # historial de los pedidos que canceló la tarea periódica
 
 
 def _dicts(filas) -> list[dict]:
@@ -398,7 +399,10 @@ class Almacen:
             pedido = dict(fila)
             if pedido["pago_id"] == pago_id and pedido["estado"] != "nuevo":
                 return "repetido", pedido
-            if pedido["estado"] != "nuevo":
+            # Un pago en efectivo (Rapipago, Pago Fácil) hecho antes del vencimiento puede acreditarse días después,
+            # cuando la tarea periódica ya canceló el pedido. Si lo canceló el VENCIMIENTO (no el dueño), se acepta.
+            tardio = pedido["estado"] == "cancelado" and self._cancelado_por_vencimiento(con, pedido["id"])
+            if pedido["estado"] != "nuevo" and not tardio:
                 resultado = "pedido_cancelado" if pedido["estado"] == "cancelado" else "ya_pagado_otro"
                 nota = (f"Entró el pago {pago_id} de {monto / 100:.2f} {moneda} pero el pedido estaba "
                         f"{pedido['estado']}: revisar y devolver si corresponde")
@@ -423,11 +427,27 @@ class Almacen:
                 if descontar < item["cantidad"]:
                     faltantes.append(f"{item['descripcion']}: faltan {item['cantidad'] - descontar}")
             con.execute("UPDATE pedidos SET estado = 'pagado', pago_id = ?, pagado_en = ?, actualizado = ?, "
-                        "falta_stock = ? WHERE id = ? AND estado = 'nuevo'",
-                        (pago_id, ahora, ahora, "; ".join(faltantes)[:500], pedido["id"]))
+                        "falta_stock = ? WHERE id = ? AND estado = ?",
+                        (pago_id, ahora, ahora, "; ".join(faltantes)[:500], pedido["id"], pedido["estado"]))
             con.execute("INSERT INTO historial (pedido_id, estado, detalle, fecha) VALUES (?, 'pagado', ?, ?)",
-                        (pedido["id"], f"pago {pago_id}" + (" - FALTA STOCK" if faltantes else ""), ahora))
+                        (pedido["id"], f"pago {pago_id}" + (" (llegó después del vencimiento)" if tardio else "")
+                         + (" - FALTA STOCK" if faltantes else ""), ahora))
         return "pagado", self.pedido(pedido["id"])
+
+    @staticmethod
+    def _cancelado_por_vencimiento(con: sqlite3.Connection, pedido_id: int) -> bool:
+        ultimo = con.execute("SELECT estado, detalle FROM historial WHERE pedido_id = ? ORDER BY id DESC LIMIT 1",
+                             (pedido_id,)).fetchone()
+        return bool(ultimo) and ultimo["estado"] == "cancelado" and ultimo["detalle"] == DETALLE_VENCIDO
+
+    def marcar_revisar(self, pedido_id: int, nota: str, ahora: str) -> bool:
+        """Agrega una nota 'para revisar' si todavía no estaba (los avisos de pago llegan repetidos)."""
+        with self.transaccion() as con:
+            fila = con.execute("SELECT revisar FROM pedidos WHERE id = ?", (pedido_id,)).fetchone()
+            if not fila or nota[:300] in fila["revisar"]:
+                return False
+            self._marcar_revisar(con, pedido_id, nota, ahora)
+        return True
 
     @staticmethod
     def _marcar_revisar(con: sqlite3.Connection, pedido_id: int, nota: str, ahora: str) -> None:

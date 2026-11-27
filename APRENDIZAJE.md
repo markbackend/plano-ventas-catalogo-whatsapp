@@ -96,6 +96,27 @@ Fuentes:
 - **Idempotencia**: un pedido = una preferencia (clave de idempotencia = referencia del pedido); el pago se procesa
   una sola vez aunque el webhook llegue repetido (transición de estado condicionada `WHERE estado = 'nuevo'`).
 
+## Revisión externa (27-11-2026): contra la doc vigente
+
+- Confirmado: límites de listas y botones, caption de imagen 1024, error 131047, Graph API v27.0 (4-nov-2026) es la
+  última, cobro de mensajes de servicio desde el 1-oct-2026 con 1.000 gratis por número por mes (sin medio de pago,
+  Meta deja de entregarlos), mensaje `order`, firma `X-Hub-Signature-256`, manifest de `x-signature` de Mercado Pago
+  y la lista de estados de un pago (`pending`, `approved`, `authorized`, `in_process`, `in_mediation`, `rejected`,
+  `cancelled`, `refunded`, `charged_back`).
+- Corregido en el README: el usuario del sistema necesita también `business_management` y estar asignado a la WABA.
+- `from` puede faltar (BSUID en `from_user_id` desde abril de 2026; se puede responder por BSUID desde julio de 2026).
+  Sigue sin implementar.
+- La regla "data.id alfanumérico en minúsculas" de la firma de Mercado Pago ya no aparece en la doc actual. Los ids de
+  pago son números, así que no cambia nada para este plano.
+- Los efectivos (Rapipago, Pago Fácil) tienen su propio `date_of_expiration`; si se pagan después, Mercado Pago
+  devuelve la plata. Un pago iniciado antes del vencimiento de la preferencia puede acreditarse después: por eso un
+  pedido cancelado POR VENCIMIENTO acepta el pago (uno cancelado por el dueño queda "para revisar").
+- Reembolsos y contracargos: llegan como cambio del pago (tema "Pagos"), y además hay temas propios para contracargos
+  y reclamos. El plano consulta el pago en cada aviso y marca "para revisar" si figura `refunded`, `charged_back` o
+  `in_mediation`.
+- Google Sheets: `/export?format=csv` sigue sin documentación oficial; "Publicar en la web" como CSV (`pub?output=csv`)
+  sí está documentado y el plano lo acepta tal cual.
+
 ## Qué no pude confirmar
 
 - Largo máximo y caracteres permitidos de `external_reference` (la página no los muestra sin desplegar atributos;

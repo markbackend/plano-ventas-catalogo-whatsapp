@@ -13,7 +13,7 @@ from collections import defaultdict, deque
 from datetime import datetime, timedelta
 
 from .catalogo import normalizar
-from .tienda import ESTADOS_TEXTO, ErrorTienda, Tienda, nombre_variante
+from .tienda import ErrorTienda, Tienda, nombre_variante, texto_estado
 from .tiempo import a_texto
 from .whatsapp import Botones, Entrante, Fila, Imagen, Lista, Salida, Texto
 
@@ -390,7 +390,7 @@ class Chat:
         if len(pedidos) == 1:
             return self._detalle_pedido(tel, pedidos[0]["id"], ahora)
         self._ir(tel, "pedidos", {}, ahora)
-        filas = [Fila(f"ped|{p['id']}", f"#{p['id']} {ESTADOS_TEXTO[p['estado']]}",
+        filas = [Fila(f"ped|{p['id']}", f"#{p['id']} {texto_estado(p)}",
                       f"{self.negocio.precio(p['total_centavos'])} - {self.t.fecha(p['creado'])}") for p in pedidos]
         return [Lista(tel, "Tus últimos pedidos:", "Ver pedidos", tuple(filas), "Pedidos")]
 

@@ -27,6 +27,7 @@ from .servicios import Servicios, armar
 from .tienda import ErrorTienda, texto_estado
 from .tiempo import a_texto
 from .whatsapp import Entrante, ErrorWhatsApp, Texto, cuerpo_de, firma_valida, leer_mensajes, resumen
+from .estilo import ESTILO_BASE
 
 log = logging.getLogger("ventas.app")
 
@@ -449,7 +450,7 @@ def _pagina(titulo: str, cuerpo: str) -> str:
 table{{border-collapse:collapse;width:100%}}td,th{{border-bottom:1px solid #ddd;padding:6px;text-align:left;vertical-align:top}}
 tr.cancelado{{color:#999}}tr.pagado{{background:#eef7ee}}tr.nuevo{{background:#fffbe6}}
 .aviso{{background:#fff7d6;padding:8px;border-radius:6px}}.alerta{{color:#b00020}}nav{{margin-bottom:12px}}
-.acciones form{{display:inline-block;margin:4px 8px 4px 0}}small{{color:#666}}pre{{white-space:pre-wrap}}</style></head>
+.acciones form{{display:inline-block;margin:4px 8px 4px 0}}small{{color:#666}}pre{{white-space:pre-wrap}}{ESTILO_BASE}</style></head>
 <body><h1>{_e(titulo)}</h1>{cuerpo}</body></html>"""
 
 

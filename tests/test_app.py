@@ -180,8 +180,8 @@ def test_panel_lista_pedidos_con_filtro_y_detalle(s, http, ana):
     pedido = ana.comprar("REM-AZ-10", 2)
     pagar(s, pedido)
     lista = http.get("/admin/pedidos?estado=pagado", headers=BASIC)
-    assert f"#{pedido['id']}" in lista.text and "pagado (1)" in lista.text
-    assert f"#{pedido['id']}" not in http.get("/admin/pedidos?estado=nuevo", headers=BASIC).text
+    assert f">#{pedido['id']}</a>" in lista.text and "pagado (1)" in lista.text
+    assert f">#{pedido['id']}</a>" not in http.get("/admin/pedidos?estado=nuevo", headers=BASIC).text
     detalle = http.get(f"/admin/pedidos/{pedido['id']}", headers=BASIC)
     assert "Remera escolar (10, Azul)" in detalle.text and "Marcar enviado" in detalle.text
     assert http.get("/admin/pedidos/9999", headers=BASIC).status_code == 404

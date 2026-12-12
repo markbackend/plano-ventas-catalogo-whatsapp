@@ -26,7 +26,8 @@ from .pagos import ErrorPagos, PagosSimulados
 from .servicios import Servicios, armar
 from .tienda import ErrorTienda, texto_estado
 from .tiempo import a_texto
-from .whatsapp import Entrante, ErrorWhatsApp, Texto, cuerpo_de, firma_valida, leer_mensajes, resumen
+from .whatsapp import (Entrante, ErrorWhatsApp, Texto, cuerpo_de, es_bsuid, firma_valida, leer_mensajes,
+                       mostrar_contacto, resumen)
 from .estilo import ESTILO_BASE
 
 log = logging.getLogger("ventas.app")
@@ -302,7 +303,7 @@ def crear_app(s: Servicios | None = None, tareas_de_fondo: bool = True) -> FastA
         filas = "".join(
             f"<tr class='{_e(p['estado'])}'><td><a href='/admin/pedidos/{p['id']}'>#{p['id']}</a></td>"
             f"<td>{_e(s.tienda.fecha(p['creado']))}</td><td>{_e(p['nombre_cliente'] or '-')}<br>"
-            f"<small>+{_e(p['telefono'])}</small></td><td>{_e(p['entrega'])}</td>"
+            f"<small>{_e(mostrar_contacto(p['telefono']))}</small></td><td>{_e(p['entrega'])}</td>"
             f"<td>{_e(s.negocio.precio(p['total_centavos']))}</td><td>{_e(p['estado'])}"
             f"{'<br><b class=alerta>FALTA STOCK</b>' if p['falta_stock'] else ''}"
             f"{'<br><b class=alerta>REVISAR PAGO</b>' if p['revisar'] else ''}</td></tr>" for p in pedidos)
@@ -344,8 +345,7 @@ def crear_app(s: Servicios | None = None, tareas_de_fondo: bool = True) -> FastA
         cuerpo = (_menu_admin() + (f"<p class='aviso'>{_e(aviso)}</p>" if aviso else "") + alertas
                   + f"<p><b>{_e(texto_estado(p))}</b> · creado {_e(s.tienda.fecha(p['creado']))}"
                     f"{' · pagado ' + _e(s.tienda.fecha(p['pagado_en'])) if p['pagado_en'] else ''}</p>"
-                  + f"<p>Cliente: {_e(p['nombre_cliente'] or '-')} · <a href='https://wa.me/{_e(p['telefono'])}'>"
-                    f"+{_e(p['telefono'])}</a></p><p>{entrega}</p>"
+                  + f"<p>Cliente: {_e(p['nombre_cliente'] or '-')} · {_contacto_html(p['telefono'])}</p><p>{entrega}</p>"
                   + "<table><tr><th>SKU</th><th>Producto</th><th>Cant.</th><th>Precio</th><th>Stock descontado</th></tr>"
                   + items + "</table>"
                   + f"<p><b>Total: {_e(s.negocio.precio(p['total_centavos']))}</b> · pago: {_e(p['pago_id'] or '-')}"
@@ -401,8 +401,8 @@ def crear_app(s: Servicios | None = None, tareas_de_fondo: bool = True) -> FastA
     @app.get("/admin/atencion", response_class=HTMLResponse, dependencies=[Depends(admin_web)])
     def panel_atencion(aviso: str = Query("", max_length=300)):
         filas = "".join(
-            f"<tr><td>{_e(c['nombre'] or '-')}</td><td><a href='https://wa.me/{_e(c['telefono'])}'>+{_e(c['telefono'])}"
-            f"</a></td><td>{_e(s.tienda.fecha(c['humano_hasta']))}</td><td><form method='post' action='/admin/atencion/"
+            f"<tr><td>{_e(c['nombre'] or '-')}</td><td>{_contacto_html(c['telefono'])}"
+            f"</td><td>{_e(s.tienda.fecha(c['humano_hasta']))}</td><td><form method='post' action='/admin/atencion/"
             f"devolver'><input type='hidden' name='csrf' value='{csrf}'><input type='hidden' name='telefono' "
             f"value='{_e(c['telefono'])}'><button>Devolver al bot</button></form></td></tr>"
             for c in s.almacen.en_atencion_humana(a_texto(s.reloj())))
@@ -414,10 +414,14 @@ def crear_app(s: Servicios | None = None, tareas_de_fondo: bool = True) -> FastA
         return _pagina("Atención humana", cuerpo)
 
     @app.post("/admin/atencion/devolver", dependencies=[Depends(admin_web)])
-    def panel_devolver(telefono: str = Form(..., pattern=r"^\d{8,15}$"), csrf_form: str = Form("", alias="csrf")):
+    def panel_devolver(telefono: str = Form(..., max_length=140), csrf_form: str = Form("", alias="csrf")):
         controlar_csrf(csrf_form)
+        # Teléfono (8 a 15 dígitos) o BSUID de un usuario sin teléfono visible (US.123...).
+        if not (telefono.isdigit() and 8 <= len(telefono) <= 15) and not es_bsuid(telefono):
+            raise HTTPException(422, "Teléfono o usuario de WhatsApp inválido")
         s.almacen.pasar_a_humano(telefono, None, a_texto(s.reloj()))
-        return RedirectResponse(f"/admin/atencion?{urlencode({'aviso': f'+{telefono} vuelve a hablar con el bot.'})}",
+        aviso = f"{mostrar_contacto(telefono)} vuelve a hablar con el bot."
+        return RedirectResponse(f"/admin/atencion?{urlencode({'aviso': aviso})}",
                                 status_code=303)
 
     # ------------------------------------------------------------------ modo demo (sin WhatsApp)
@@ -437,6 +441,13 @@ def crear_app(s: Servicios | None = None, tareas_de_fondo: bool = True) -> FastA
 # ---------------------------------------------------------------------- ayudas
 def _e(valor) -> str:
     return html.escape(str(valor if valor is not None else ""), quote=True)
+
+
+def _contacto_html(telefono: str) -> str:
+    """Link a wa.me para un teléfono; un BSUID (usuario sin teléfono visible) no tiene link: solo el texto."""
+    if es_bsuid(telefono):
+        return _e(mostrar_contacto(telefono))
+    return f"<a href='https://wa.me/{_e(telefono)}'>{_e(mostrar_contacto(telefono))}</a>"
 
 
 def _es_falso(cliente) -> bool:

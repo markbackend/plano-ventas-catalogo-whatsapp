@@ -16,6 +16,7 @@ from .avisos import Avisos
 from .negocio import Negocio
 from .pagos import ErrorPagos, nueva_referencia
 from .tiempo import a_texto, local
+from .whatsapp import mostrar_contacto
 
 log = logging.getLogger("ventas.tienda")
 
@@ -183,7 +184,7 @@ class Tienda:
             # El pedido queda creado: el dueño lo ve en el panel y puede cobrarlo de otra forma.
             log.error("No se pudo crear el link de pago del pedido %s: %s", pedido_id, e)
             self.avisos.al_dueno("link_fallido", f"Pedido #{pedido_id}: no se pudo generar el link de pago "
-                                 f"({self.negocio.precio(pedido['total_centavos'])}). Contactá al cliente +{telefono}.",
+                                 f"({self.negocio.precio(pedido['total_centavos'])}). Contactá al cliente {mostrar_contacto(telefono)}.",
                                  ahora, pedido)
         return self.almacen.pedido(pedido_id)
 
@@ -256,7 +257,7 @@ class Tienda:
                                    "Te avisamos por acá cuando lo despachemos. Para ver el estado escribí *mis pedidos*.",
                                    (str(pedido["id"]), ESTADOS_TEXTO["pagado"]))
             texto = (f"Nuevo pedido pagado #{pedido['id']} de {pedido['nombre_cliente'] or 'cliente'} "
-                     f"(+{pedido['telefono']})\n{self.texto_pedido(pedido, con_estado=False)}")
+                     f"({mostrar_contacto(pedido['telefono'])})\n{self.texto_pedido(pedido, con_estado=False)}")
             if pedido["falta_stock"]:
                 texto += f"\nATENCIÓN, falta stock: {pedido['falta_stock']}"
             self.avisos.al_dueno("pedido_pagado", texto, ahora, pedido)

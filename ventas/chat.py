@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from .catalogo import normalizar
 from .tienda import ErrorTienda, Tienda, nombre_variante, texto_estado
 from .tiempo import a_texto
-from .whatsapp import Botones, Entrante, Fila, Imagen, Lista, Salida, Texto
+from .whatsapp import Botones, Entrante, Fila, Imagen, Lista, Salida, Texto, mostrar_contacto
 
 log = logging.getLogger("ventas.chat")
 
@@ -408,7 +408,7 @@ class Chat:
         self.almacen.pasar_a_humano(tel, a_texto(hasta), a_texto(ahora))
         c = self.t.carrito(tel)
         carrito = ("\nCarrito: " + "; ".join(f"{l['cantidad']} x {l['descripcion']}" for l in c.lineas)) if c.lineas else ""
-        self.t.avisos.al_dueno("pide_humano", f"{conv.get('nombre') or 'Un cliente'} (+{tel}) quiere hablar con una "
+        self.t.avisos.al_dueno("pide_humano", f"{conv.get('nombre') or 'Un cliente'} ({mostrar_contacto(tel)}) quiere hablar con una "
                                f"persona.{carrito}\nEl bot queda en pausa con ese cliente hasta el "
                                f"{self.t.fecha(a_texto(hasta))} (o hasta que lo devuelvas desde el panel).", ahora)
         horario = f" Horario de atención: {self.negocio.atencion_humana}." if self.negocio.atencion_humana else ""

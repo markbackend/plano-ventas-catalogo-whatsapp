@@ -49,9 +49,12 @@ def test_lee_respuestas_de_lista_y_botones_e_ignora_lo_demas():
         {"from": "549", "id": "a", "type": "interactive", "interactive": {"list_reply": {"id": "prod|x", "title": "X"}}},
         {"from": "549", "id": "b", "type": "interactive", "interactive": {"button_reply": {"id": "car|fin", "title": "F"}}},
         {"from_user_id": "AR.1", "id": "c", "type": "text", "text": {"body": "sin teléfono"}},
+        {"from_user_id": "no es un bsuid", "id": "d", "type": "text", "text": {"body": "x"}},
         {"from": "549", "type": "text"}, "basura"]}}]}]}
     mensajes = leer_mensajes(aviso)
-    assert [(m.id, m.opcion_id) for m in mensajes] == [("a", "prod|x"), ("b", "car|fin")]
+    # Desde abril de 2026 un usuario puede llegar solo con BSUID (from_user_id): ahora se atiende (antes se ignoraba).
+    assert [(m.id, m.opcion_id) for m in mensajes] == [("a", "prod|x"), ("b", "car|fin"), ("c", None)]
+    assert mensajes[2].telefono == "AR.1"
     assert leer_mensajes([]) == [] and leer_mensajes({"entry": None}) == []
 
 

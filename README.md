@@ -89,6 +89,41 @@ Para ver el panel con datos de prueba: copiá `.env.example` a `.env`, poné `AD
 `MODO_DEMO=si`, arrancá el servidor (abajo) y mandá mensajes con `POST /demo/chat` desde `http://127.0.0.1:8000/docs`.
 Los links de pago simulados abren una página con "Aprobar pago" / "Rechazar pago".
 
+## PRIMERA VEZ CON EL CLIENTE
+
+Orden recomendado (unas 2-4 h repartidas en 1-3 días, casi todo esperando a Meta y Mercado Pago):
+
+1. **Pedirle al cliente, todo junto en un solo mensaje** (15 min de él):
+   - la planilla del catálogo (o permiso de lectura a su Google Sheets) y fotos con link público;
+   - costo de envío, desde cuánto es gratis, dirección y horario de retiro;
+   - acceso como administrador a su Business Manager (business.facebook.com) o que él haga los pasos 2 y 3
+     con vos en una videollamada; el número que va a usar el bot;
+   - en Mercado Pago: que cree una aplicación en "Tus integraciones" y te pase las credenciales **de prueba**;
+   - el teléfono donde quiere recibir los avisos de pedidos.
+2. **Meta** (30-60 min + espera): app tipo Empresa con WhatsApp, usuario del sistema con
+   `whatsapp_business_messaging` y `whatsapp_business_management` asignado a la cuenta de WhatsApp, token
+   permanente. Plantillas Utility si las quiere (`PLANTILLA_ESTADO_PEDIDO` con 2 variables, `PLANTILLA_AVISO_DUENO`
+   con 1): la aprobación puede tardar de minutos a un día, mandarlas temprano.
+3. **Completar** `.env`, `negocio.json` y el catálogo. Si algo tiene un valor absurdo (teléfono sin 549, "habilitado":
+   "no", precio 4.5 en vez de "4.500", plantilla con mayúsculas...) el sistema no arranca y dice el valor exacto a
+   poner ("Arreglo: poné ...").
+4. **Correr el verificador** (solo lectura, no manda nada):
+
+   ```powershell
+   .venv/Scripts/python.exe -m ventas.verificar
+   ```
+
+   Revisa el número, el token (permisos y vencimiento), las plantillas (existen en el idioma, aprobadas, cantidad
+   de variables), que la app reciba los mensajes de la cuenta, la cuenta de Mercado Pago (y que la moneda coincida)
+   y, si el servidor ya está publicado, `/salud` y el webhook. Cada FALTA trae el paso exacto. Repetir hasta que no
+   quede ninguna.
+5. **Publicar** (túnel o servidor con https), registrar el webhook en Meta, volver a correr el verificador y hacer
+   una compra completa con el número de prueba y una tarjeta de prueba de Mercado Pago (30 min).
+6. Recién ahí: número real, credenciales de producción de Mercado Pago y mostrarle el panel.
+
+Si Meta responde un error al enviar, el log dice qué significa y qué hacer (códigos 190, 100, 131030, 131047,
+132000, 132001, etc.).
+
 ## Instalar y configurar
 
 ```powershell
@@ -227,7 +262,7 @@ pueda usarla con la clave guardada en el navegador).
 .venv/Scripts/python.exe -m pytest
 ```
 
-153 pruebas, sin internet (base SQLite temporal, reloj inyectado, WhatsApp falso que valida los límites de Meta en
+202 pruebas, sin internet (base SQLite temporal, reloj inyectado, WhatsApp falso que valida los límites de Meta en
 cada mensaje, Mercado Pago y Google Sheets con `httpx.MockTransport`):
 
 - `test_catalogo.py`: precios en formato argentino, CSV con sinónimos, `;`, cp1252 y BOM, errores por fila, Google
@@ -244,6 +279,10 @@ cada mensaje, Mercado Pago y Google Sheets con `httpx.MockTransport`):
 - `test_whatsapp.py`: el ejemplo oficial del mensaje `order`, límites de listas y botones, 429 con `Retry-After`,
   131047.
 - `test_revision.py`: los bugs de la segunda vuelta.
+- `test_primera_vez.py`: usuarios sin teléfono (BSUID: lectura, envío con `recipient`, compra completa por el
+  webhook, panel), errores de Meta explicados, el verificador con respuestas de error reales de Meta (190, 100, token
+  sin permiso o temporal, plantillas en otro idioma / pendientes / con otra cantidad de variables, app no suscrita,
+  Mercado Pago 401 y de otro país) y la validación de `negocio.json`, catálogo y `.env` con el valor exacto a poner.
 - `test_revision3.py`: los de la revisión externa (reembolso/contracargo/disputa, pago acreditado después del
   vencimiento, "listo para retirar", producto sin nombre válido, filtros vacíos de la API, memoria de los avisos).
 
@@ -274,15 +313,16 @@ ventas/
   config.py       variables de entorno
   servicios.py    arma todo (servidor, demo, simulador, pruebas)
   simulador.py    chat por consola
+  verificar.py    primera conexión real: revisa el .env contra Meta y Mercado Pago (solo lectura)
 catalogo.csv      catálogo de ejemplo (uniformes escolares y libros)
 negocio.json      datos del negocio de ejemplo
 demo.py           demo de punta a punta
-tests/            153 pruebas
+tests/            202 pruebas
 ```
 
 ## CÓMO ADAPTARLO A UN CLIENTE
 
-1. Copiar el plano a `trabajos/<id>/` y crear el venv (ver "Instalar").
+1. Copiar el plano a `trabajos/<id>/` y crear el venv (ver "Instalar"). Seguir "PRIMERA VEZ CON EL CLIENTE".
 2. Pedirle el catálogo en una planilla. Ajustar los encabezados si hace falta (se aceptan sinónimos) y probarlo con
    `POST /admin/api/catalogo/sincronizar` o el botón del panel: los errores salen con número de fila.
 3. Completar `negocio.json`: nombre, costo de envío y desde cuánto es gratis, dirección y horario de retiro.
@@ -323,10 +363,15 @@ tests/            153 pruebas
   está en `plano-google-calendar-sheets`.
 - El mensaje `order` del catálogo nativo se probó con el ejemplo de la documentación de Meta, no con un catálogo real
   de Commerce Manager. Requiere que el SKU sea igual al "content ID" del producto en Meta.
-- Usuarios de WhatsApp que llegan solo con nombre de usuario (sin teléfono) se ignoran y quedan en el log. Desde
-  abril de 2026 Meta manda `from_user_id` (BSUID) y `from` puede faltar si no hubo charla en los últimos 30 días;
-  desde julio de 2026 se les puede responder por BSUID. Si el cliente tiene muchos de esos contactos, implementarlo
-  (2-3 h, ver la doc "business-scoped user IDs").
+- Usuarios de WhatsApp que llegan solo con nombre de usuario (sin teléfono): desde abril de 2026 Meta manda
+  `from_user_id` (BSUID) y `from` puede faltar. El bot los atiende usando el BSUID como identificador y les responde
+  con `"recipient": "<BSUID>"` en vez de `"to"` (formato de la doc oficial "business-scoped user IDs", consultada el
+  12-12-2026; vigente desde julio de 2026). En el panel figuran como "usuario de WhatsApp US.xxx" sin link wa.me.
+  Probado solo con el ejemplo de la doc. Si ese usuario después aparece con teléfono, queda como otro cliente (otro
+  carrito e historial).
+- `python -m ventas.verificar` se probó con respuestas que imitan la Graph API y Mercado Pago, no contra las reales.
+  La revisión de permisos usa `debug_token`; si Meta no la permite con un token de usuario del sistema, sale como
+  AVISO (no frena) y las plantillas se revisan poniendo `WHATSAPP_WABA_ID`.
 - Reembolsos y contracargos: el bot los detecta cuando Mercado Pago avisa un cambio del pago (tema "Pagos"). Mercado
   Pago también tiene temas aparte para contracargos y reclamos que este plano no escucha: el dueño igual tiene que
   mirar su cuenta. No se probó con un reembolso real.

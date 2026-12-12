@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 
-from .negocio import ErrorNegocio, a_centavos
+from .negocio import ErrorNegocio, a_centavos, sugerir_precio
 
 log = logging.getLogger("ventas.catalogo")
 
@@ -119,6 +119,7 @@ def leer_csv(texto: str) -> Lectura:
     if len(set(encabezados) & CONOCIDAS) != len([h for h in encabezados if h in CONOCIDAS]):
         raise ErrorCatalogo("Hay columnas repetidas en el encabezado")
     vistos: set[str] = set()
+    precios_texto: dict[str, str] = {}
     for numero, valores in enumerate(lector, start=2):
         if numero - 1 > MAX_FILAS:
             lectura.errores.append(f"Más de {MAX_FILAS} filas: se ignoró el resto")
@@ -134,30 +135,41 @@ def leer_csv(texto: str) -> Lectura:
             lectura.errores.append(f"Fila {numero} ({sku}): el producto {nombre!r} tiene que tener letras o números")
             continue
         if not re.fullmatch(r"[A-Za-z0-9._\-/]+", sku):
+            sugerido = re.sub(r"[^A-Za-z0-9._\-/]+", "-", normalizar_sku(sku)).strip("-") or f"SKU-{numero}"
             lectura.errores.append(f"Fila {numero}: el sku {sku!r} tiene caracteres no permitidos (usar letras, "
-                                   "números, guiones)")
+                                   f"números, guiones). Arreglo: poné {sugerido}")
             continue
         clave_sku = sku.upper()
         if clave_sku in vistos:
-            lectura.errores.append(f"Fila {numero}: sku {sku} repetido (se usa la primera aparición)")
+            otro = next(f"{sku}-{n}" for n in range(2, 10**6) if f"{sku}-{n}".upper() not in vistos)
+            lectura.errores.append(f"Fila {numero}: sku {sku} repetido (se usa la primera aparición). Arreglo: si es "
+                                   f"otro producto, poné {otro}")
             continue
         try:
             precio = a_centavos(fila.get("precio", ""))
         except ErrorNegocio:
-            lectura.errores.append(f"Fila {numero} ({sku}): precio inválido {fila.get('precio')!r}")
+            sugerido = sugerir_precio(fila.get("precio", ""))
+            arreglo = f"poné {sugerido}" if sugerido else "poné el precio solo con números, por ejemplo 12.500"
+            lectura.errores.append(f"Fila {numero} ({sku}): precio inválido {fila.get('precio')!r}. Arreglo: {arreglo}")
             continue
         if precio <= 0:
-            lectura.errores.append(f"Fila {numero} ({sku}): el precio tiene que ser mayor a 0")
+            lectura.errores.append(f"Fila {numero} ({sku}): el precio tiene que ser mayor a 0. Arreglo: poné el precio "
+                                   "de venta (por ejemplo 12.500) o activo=no para ocultarlo")
             continue
         stock_texto = re.sub(r"[.\s]", "", fila.get("stock", "") or "0")
         if not stock_texto.isdigit():
-            lectura.errores.append(f"Fila {numero} ({sku}): stock inválido {fila.get('stock')!r} (número entero)")
+            lectura.errores.append(f"Fila {numero} ({sku}): stock inválido {fila.get('stock')!r} (número entero). "
+                                   f"Arreglo: poné {_sugerir_stock(fila.get('stock', ''))}")
             continue
         foto = fila.get("foto", "")
         if foto and not foto.startswith("https://"):
-            lectura.errores.append(f"Fila {numero} ({sku}): la foto tiene que ser un link https (se ignora la foto)")
+            arreglo = ("poné " + "https://" + foto[len("http://"):]) if foto.startswith("http://") else \
+                "poné un link público que empiece con https://"
+            lectura.errores.append(f"Fila {numero} ({sku}): la foto tiene que ser un link https (se ignora la foto). "
+                                   f"Arreglo: {arreglo}")
             foto = ""
         vistos.add(clave_sku)
+        precios_texto[sku] = fila.get("precio", "")
         lectura.filas.append(FilaCatalogo(
             sku=sku, producto_id=id_producto(nombre), producto=nombre,
             # "|" separa las partes del id de las opciones de WhatsApp: no puede ir en la categoría.
@@ -168,7 +180,43 @@ def leer_csv(texto: str) -> Lectura:
             orden=numero))
     if not lectura.filas and not lectura.errores:
         raise ErrorCatalogo("El catálogo no tiene productos")
+    _avisar_precios_absurdos(lectura, precios_texto)
     return lectura
+
+
+def normalizar_sku(sku: str) -> str:
+    """Saca acentos para sugerir un sku válido ('REMERA AZUL Ñ' -> 'REMERA AZUL N')."""
+    return unicodedata.normalize("NFKD", sku).encode("ascii", "ignore").decode()
+
+
+def _sugerir_stock(valor: str) -> str:
+    """'3,0' -> '3'; '-2' -> '0'; 'diez' -> 'un número entero (por ejemplo 0)'."""
+    texto = str(valor or "").strip().replace(",", ".")
+    try:
+        numero = float(texto)
+    except ValueError:
+        return "un número entero (por ejemplo 0)"
+    if numero != numero or numero in (float("inf"), float("-inf")):
+        return "un número entero (por ejemplo 0)"
+    return str(max(0, int(numero)))
+
+
+def _avisar_precios_absurdos(lectura: Lectura, precios_texto: dict[str, str]) -> None:
+    """Un precio 100 veces menor que la mediana del catálogo casi siempre es '12.5' escrito en vez de '12.500'.
+    La fila se mantiene (puede ser a propósito), pero queda el aviso con el valor exacto a poner."""
+    if len(lectura.filas) < 3:
+        return
+    precios = sorted(f.precio_centavos for f in lectura.filas)
+    mediana = precios[len(precios) // 2]
+    for f in lectura.filas:
+        if f.precio_centavos * 100 > mediana:
+            continue
+        texto = precios_texto.get(f.sku, "")
+        m = re.fullmatch(r"\$?\s*(\d{1,3})[.,](\d{1,2})", texto.strip())
+        arreglo = (f"si son {m.group(1)} mil, poné {m.group(1)}.{m.group(2).ljust(3, '0')}" if m
+                   else "revisá que no falten ceros")
+        lectura.errores.append(f"Fila {f.orden} ({f.sku}): precio {texto!r} es 100 veces menor que el resto del "
+                               f"catálogo (se cargó igual). Arreglo: {arreglo}")
 
 
 # ---------------------------------------------------------------------- origen: archivo o Google Sheets
